@@ -2,6 +2,7 @@ using AutoShine.Common;
 using AutoShine.Models.Enums;
 using AutoShine.Service.DTOs.Bookings;
 using AutoShine.Service.DTOs.Common;
+using AutoShine.Service.DTOs.Inventory;
 using AutoShine.Service.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -70,14 +71,79 @@ public class BookingsController : ControllerBase
         return Ok(ApiResponse<BookingDto>.Ok(booking));
     }
 
-    /// <summary>Get available time slots for a package on a given date (yyyy-MM-dd, shop time zone).</summary>
+    /// <summary>
+    /// Available time slots on a date (yyyy-MM-dd, shop time zone) for a package, or for a custom
+    /// service of the given duration (each employee then carries their labor cost).
+    /// </summary>
     [HttpGet("available-slots")]
     public async Task<ActionResult<ApiResponse<IEnumerable<AvailableSlotDto>>>> GetAvailableSlots(
-        [FromQuery] int packageId,
-        [FromQuery] DateOnly date)
+        [FromQuery] int? packageId,
+        [FromQuery] DateOnly date,
+        [FromQuery] int? durationMinutes = null)
     {
-        var slots = await _bookingService.GetAvailableSlotsAsync(new AvailableSlotsRequestDto(packageId, date));
+        var slots = await _bookingService.GetAvailableSlotsAsync(new AvailableSlotsRequestDto(packageId, date, durationMinutes));
         return Ok(ApiResponse<IEnumerable<AvailableSlotDto>>.Ok(slots));
+    }
+
+    // ── Custom services ─────────────────────────────────────────────────────
+
+    /// <summary>Parts a customer can add to a custom service (priced and in stock).</summary>
+    [HttpGet("custom/parts")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<CustomPartOptionDto>>>> GetCustomParts()
+        => Ok(ApiResponse<IEnumerable<CustomPartOptionDto>>.Ok(await _bookingService.GetCustomPartsAsync()));
+
+    /// <summary>Price estimate for a custom service: parts plus labor across employee rates.</summary>
+    [HttpPost("custom/quote")]
+    public async Task<ActionResult<ApiResponse<CustomQuoteDto>>> QuoteCustom([FromBody] CustomQuoteRequestDto dto)
+        => Ok(ApiResponse<CustomQuoteDto>.Ok(await _bookingService.QuoteCustomServiceAsync(dto)));
+
+    /// <summary>Book a custom service for the signed-in customer.</summary>
+    [HttpPost("custom")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<BookingDto>>> CreateCustom([FromBody] CreateCustomBookingDto dto)
+    {
+        var booking = await _bookingService.CreateCustomBookingAsync(GetCurrentUserId(), dto);
+        return CreatedAtAction(nameof(GetBooking), new { id = booking.Id },
+            ApiResponse<BookingDto>.Ok(booking, "Booking created."));
+    }
+
+    // ── Customer changes ────────────────────────────────────────────────────
+
+    /// <summary>Times the customer can move their booking to on a date (yyyy-MM-dd, shop time zone).</summary>
+    [HttpGet("{id:int}/reschedule-slots")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<AvailableSlotDto>>>> GetRescheduleSlots(int id, [FromQuery] DateOnly date)
+        => Ok(ApiResponse<IEnumerable<AvailableSlotDto>>.Ok(await _bookingService.GetRescheduleSlotsAsync(id, GetCurrentUserId(), date)));
+
+    /// <summary>Move the customer's booking to another time; allowed until the change deadline.</summary>
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = "Customer")]
+    public async Task<ActionResult<ApiResponse<BookingDto>>> Reschedule(int id, [FromBody] RescheduleBookingDto dto)
+    {
+        var booking = await _bookingService.RescheduleBookingAsync(id, GetCurrentUserId(), dto);
+        return Ok(ApiResponse<BookingDto>.Ok(booking, "Booking changed."));
+    }
+
+    // ── Staff changes (Admin) ───────────────────────────────────────────────
+
+    /// <summary>Upcoming bookings whose employee is no longer available (leave, schedule change, deactivation).</summary>
+    [HttpGet("needs-attention")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<BookingDto>>>> GetNeedingAttention()
+        => Ok(ApiResponse<IEnumerable<BookingDto>>.Ok(await _bookingService.GetBookingsNeedingAttentionAsync()));
+
+    /// <summary>Other employees free for the booking's time.</summary>
+    [HttpGet("{id:int}/reassign-options")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<ApiResponse<IEnumerable<AvailableEmployeeInfo>>>> GetReassignOptions(int id)
+        => Ok(ApiResponse<IEnumerable<AvailableEmployeeInfo>>.Ok(await _bookingService.GetReassignOptionsAsync(id)));
+
+    [HttpPatch("{id:int}/employee")]
+    [Authorize(Roles = "Admin")]
+    public async Task<ActionResult<ApiResponse<BookingDto>>> Reassign(int id, [FromBody] ReassignBookingDto dto)
+    {
+        var booking = await _bookingService.ReassignBookingAsync(id, dto.EmployeeId);
+        return Ok(ApiResponse<BookingDto>.Ok(booking, "Booking reassigned."));
     }
 
     /// <summary>Create a new booking (Customer).</summary>
