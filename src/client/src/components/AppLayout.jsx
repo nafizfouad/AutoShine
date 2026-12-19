@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import Sidebar from './Sidebar';
-import { useTheme } from '../context/ThemeContext';
-import { Sun, Moon, PanelLeft } from 'lucide-react';
+import ThemeToggle from './ThemeToggle';
+import NotificationBell from './NotificationBell';
+import { PanelLeft } from 'lucide-react';
 
-export default function AppLayout({ children, title }) {
-  const { theme, toggleTheme } = useTheme();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+const prefersWide = () => typeof window === 'undefined' || window.innerWidth > 900;
+
+export default function AppLayout({ children, title, actions }) {
+  const [sidebarOpen, setSidebarOpen] = useState(prefersWide);
 
   return (
     <div className="app-layout">
@@ -14,23 +16,18 @@ export default function AppLayout({ children, title }) {
         <header className="topbar">
           <button
             id="sidebar-toggle"
-            className="theme-toggle"
-            onClick={() => setSidebarOpen(o => !o)}
+            className="icon-btn"
+            onClick={() => setSidebarOpen((o) => !o)}
+            aria-label={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
             title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-            style={{ marginRight: 4 }}
           >
-            <PanelLeft size={16} />
+            <PanelLeft size={18} />
           </button>
           <h1 className="topbar-title">{title}</h1>
           <div className="topbar-actions">
-            <button
-              id="theme-toggle"
-              className="theme-toggle"
-              onClick={toggleTheme}
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
+            {actions}
+            <NotificationBell />
+            <ThemeToggle />
           </div>
         </header>
         <main className="page-content">{children}</main>
