@@ -33,7 +33,17 @@ export const bookingsApi = {
   getById: (id) => api.get(`/bookings/${id}`),
   getAvailableSlots: (packageId, date) =>
     api.get('/bookings/available-slots', { params: { packageId, date } }),
+  getCustomSlots: (durationMinutes, date) =>
+    api.get('/bookings/available-slots', { params: { durationMinutes, date } }),
   create: (data) => api.post('/bookings', data),
+  getCustomParts: () => api.get('/bookings/custom/parts'),
+  quoteCustom: (data) => api.post('/bookings/custom/quote', data),
+  createCustom: (data) => api.post('/bookings/custom', data),
+  getNeedingAttention: () => api.get('/bookings/needs-attention'),
+  getReassignOptions: (id) => api.get(`/bookings/${id}/reassign-options`),
+  reassign: (id, employeeId) => api.patch(`/bookings/${id}/employee`, { employeeId }),
+  getRescheduleSlots: (id, date) => api.get(`/bookings/${id}/reschedule-slots`, { params: { date } }),
+  reschedule: (id, data) => api.put(`/bookings/${id}`, data),
   updateStatus: (id, status) => api.patch(`/bookings/${id}/status`, { status }),
   cancel: (id) => api.delete(`/bookings/${id}`),
 };
@@ -41,6 +51,8 @@ export const bookingsApi = {
 export const inventoryApi = {
   getAll: (params) => api.get('/inventory', { params }),
   getAlerts: () => api.get('/inventory/alerts'),
+  getUnits: () => api.get('/inventory/units'),
+  restock: (id, quantity) => api.post(`/inventory/${id}/restock`, { quantity }),
   getById: (id) => api.get(`/inventory/${id}`),
   create: (data) => api.post('/inventory', data),
   update: (id, data) => api.put(`/inventory/${id}`, data),
@@ -60,9 +72,32 @@ export const scheduleApi = {
   createTemplate: (data) => api.post('/schedule/templates', data),
   updateTemplate: (id, data) => api.put(`/schedule/templates/${id}`, data),
   deleteTemplate: (id) => api.delete(`/schedule/templates/${id}`),
-  getAllLeaves: () => api.get('/schedule/leaves'),
+  getAllLeaves: (status) => api.get('/schedule/leaves', { params: status ? { status } : {} }),
   getLeavesByEmployee: (empId) => api.get(`/schedule/leaves/employee/${empId}`),
   createLeave: (data) => api.post('/schedule/leaves', data),
+  approveLeave: (id, note) => api.post(`/schedule/leaves/${id}/approve`, { note }),
+  rejectLeave: (id, note) => api.post(`/schedule/leaves/${id}/reject`, { note }),
   deleteLeave: (id) => api.delete(`/schedule/leaves/${id}`),
+  getOverview: (empId) => api.get(`/schedule/employee/${empId}/overview`),
+  // Employee
+  getMy: () => api.get('/schedule/my'),
+  getLeaveConflicts: (startDate, endDate) => api.get('/schedule/my/leave-conflicts', { params: { startDate, endDate } }),
+  requestLeave: (data) => api.post('/schedule/my/leave-requests', data),
+  withdrawLeave: (id) => api.delete(`/schedule/my/leave-requests/${id}`),
 };
 
+
+export const notificationsApi = {
+  list: (take = 30) => api.get('/notifications', { params: { take } }),
+  unreadCount: () => api.get('/notifications/unread-count'),
+  markRead: (id) => api.post(`/notifications/${id}/read`),
+  markAllRead: () => api.post('/notifications/read-all'),
+};
+
+export const settingsApi = {
+  get: () => api.get('/settings'),
+};
+
+export const dashboardApi = {
+  getAdmin: () => api.get('/dashboard/admin'),
+};
