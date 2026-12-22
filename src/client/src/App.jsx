@@ -16,6 +16,7 @@ import InventoryPage from './pages/InventoryPage';
 import ReviewsPage from './pages/ReviewsPage';
 import ProfilePage from './pages/ProfilePage';
 import ScheduleManagementPage from './pages/ScheduleManagementPage';
+import MySchedulePage from './pages/MySchedulePage';
 
 function RootRedirect() {
   const { user } = useAuth();
@@ -39,6 +40,8 @@ function AppRoutes() {
       <Route path="/book"     element={<ProtectedRoute roles={['Customer']}><BookPage /></ProtectedRoute>} />
 
       {/* Admin-only */}
+      <Route path="/my-schedule" element={<ProtectedRoute roles={['Employee']}><MySchedulePage /></ProtectedRoute>} />
+
       <Route path="/packages"             element={<ProtectedRoute roles={['Admin']}><PackagesPage /></ProtectedRoute>} />
       <Route path="/users"                element={<ProtectedRoute roles={['Admin']}><UsersPage /></ProtectedRoute>} />
       <Route path="/inventory"            element={<ProtectedRoute roles={['Admin']}><InventoryPage /></ProtectedRoute>} />
