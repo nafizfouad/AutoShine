@@ -52,7 +52,11 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connect
 
 // ─── Shop settings ─────────────────────────────────────────────────────────
 // Time zone that schedule templates (e.g. 09:00–17:00) are expressed in.
-builder.Services.AddSingleton(ShopSettings.FromTimeZoneId(config["Shop:TimeZone"]));
+var shopSettings = ShopSettings.FromTimeZoneId(config["Shop:TimeZone"]);
+shopSettings.DefaultHourlyRate = config.GetValue("Shop:DefaultHourlyRate", 25m);
+shopSettings.AutoConfirmBookings = config.GetValue("Bookings:AutoConfirm", true);
+shopSettings.CustomerChangeCutoff = TimeSpan.FromHours(config.GetValue("Bookings:CustomerChangeCutoffHours", 24.0));
+builder.Services.AddSingleton(shopSettings);
 
 // ─── Repositories ──────────────────────────────────────────────────────────
 builder.Services.AddScoped<IUserRepository, UserRepository>();
@@ -61,6 +65,7 @@ builder.Services.AddScoped<IInventoryRepository, InventoryRepository>();
 builder.Services.AddScoped<IPackageRepository, PackageRepository>();
 builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
 builder.Services.AddScoped<IScheduleRepository, ScheduleRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 // ─── Services ──────────────────────────────────────────────────────────────
@@ -72,6 +77,11 @@ builder.Services.AddScoped<IPackageService, PackageService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IScheduleService, ScheduleService>();
 builder.Services.AddScoped<IProfileService, ProfileService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+
+if (config.GetValue("Bookings:AutoCancelExpiredPending", true))
+    builder.Services.AddHostedService<AutoShine.Background.ExpiredBookingCleanupService>();
 
 // ─── Mapster ───────────────────────────────────────────────────────────────
 var mapsterConfig = TypeAdapterConfig.GlobalSettings;
