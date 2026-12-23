@@ -1,30 +1,32 @@
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, Calendar, Package, Users, Archive,
-  Star, LogOut, Car, CalendarClock, User
+  LayoutDashboard, CalendarDays, Package, Users, Boxes,
+  Star, LogOut, CalendarPlus, CalendarClock, Sparkles,
 } from 'lucide-react';
+import Logo from './Logo';
 
 const adminNav = [
   { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-  { label: 'Bookings', icon: Calendar, path: '/bookings' },
+  { label: 'Bookings', icon: CalendarDays, path: '/bookings' },
   { label: 'Packages', icon: Package, path: '/packages' },
-  { label: 'Users', icon: Users, path: '/users' },
-  { label: 'Inventory', icon: Archive, path: '/inventory' },
+  { label: 'Inventory', icon: Boxes, path: '/inventory' },
   { label: 'Schedules', icon: CalendarClock, path: '/schedule-management' },
+  { label: 'Users', icon: Users, path: '/users' },
   { label: 'Reviews', icon: Star, path: '/reviews' },
 ];
 
 const employeeNav = [
-  { label: 'My Schedule', icon: LayoutDashboard, path: '/dashboard' },
-  { label: 'My Bookings', icon: Calendar, path: '/bookings' },
+  { label: 'My day', icon: LayoutDashboard, path: '/dashboard' },
+  { label: 'My bookings', icon: CalendarDays, path: '/bookings' },
+  { label: 'My schedule', icon: CalendarClock, path: '/my-schedule' },
 ];
 
 const customerNav = [
   { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-  { label: 'Services', icon: Package, path: '/services' },
-  { label: 'Book a Service', icon: Car, path: '/book' },
-  { label: 'My Bookings', icon: Calendar, path: '/bookings' },
+  { label: 'Services', icon: Sparkles, path: '/services' },
+  { label: 'Book a service', icon: CalendarPlus, path: '/book' },
+  { label: 'My bookings', icon: CalendarDays, path: '/bookings' },
 ];
 
 export default function Sidebar({ isOpen }) {
@@ -40,34 +42,33 @@ export default function Sidebar({ isOpen }) {
   const initials = user ? `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase() || '?' : '?';
 
   return (
-    <aside className={`sidebar${isOpen ? '' : ' sidebar-collapsed'}`}>
+    <aside className={`sidebar${isOpen ? '' : ' sidebar-collapsed'}`} aria-label="Main navigation">
       <div className="sidebar-logo">
-        <div className="logo-icon">🚗</div>
-        {isOpen && <span>Auto<em>Shine</em></span>}
+        <Logo showName={isOpen} />
       </div>
 
-      <div className="sidebar-section">
-        {isOpen && <div className="sidebar-label">Menu</div>}
+      <nav className="sidebar-section">
         {nav.map(({ label, icon: Icon, path }) => (
           <button
             key={path}
             id={`nav-${path.replace('/', '').replace('-', '_')}`}
             className={`nav-item${location.pathname === path ? ' active' : ''}${!isOpen ? ' nav-item-icon-only' : ''}`}
+            aria-current={location.pathname === path ? 'page' : undefined}
             onClick={() => navigate(path)}
             title={!isOpen ? label : undefined}
           >
-            <Icon className="nav-icon" size={18} />
+            <Icon className="nav-icon" size={19} strokeWidth={1.9} />
             {isOpen && label}
           </button>
         ))}
-      </div>
+      </nav>
 
       <div className="sidebar-footer">
         <button
           id="nav-profile"
           className={`user-chip-btn${!isOpen ? ' user-chip-btn-collapsed' : ''}`}
           onClick={() => navigate('/profile')}
-          title={isOpen ? 'View/edit profile' : displayName}
+          title={isOpen ? 'Your profile' : displayName}
         >
           <div className="user-avatar">{initials}</div>
           {isOpen && (
@@ -76,17 +77,15 @@ export default function Sidebar({ isOpen }) {
               <div className="user-role">{user?.role}</div>
             </div>
           )}
-          {isOpen && <User size={14} style={{ color: 'var(--text-dim)', flexShrink: 0 }} />}
         </button>
         <button
           id="nav-signout"
-          className={`nav-item${!isOpen ? ' nav-item-icon-only' : ''}`}
-          style={{ marginTop: 8, color: 'var(--danger)' }}
+          className={`nav-item nav-danger${!isOpen ? ' nav-item-icon-only' : ''}`}
           onClick={() => { logout(); navigate('/login'); }}
-          title={!isOpen ? 'Sign Out' : undefined}
+          title={!isOpen ? 'Sign out' : undefined}
         >
-          <LogOut size={18} />
-          {isOpen && 'Sign Out'}
+          <LogOut size={18} strokeWidth={1.9} />
+          {isOpen && 'Sign out'}
         </button>
       </div>
     </aside>
