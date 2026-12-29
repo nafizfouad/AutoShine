@@ -1,28 +1,34 @@
 import { useState, useEffect } from 'react';
 import { reviewsApi } from '../api/services';
 import toast from 'react-hot-toast';
+import { Star } from 'lucide-react';
+import { Modal, PageLoader } from './UI';
+
+const LABELS = ['', 'Poor', 'Fair', 'Good', 'Very good', 'Excellent'];
 
 function StarPicker({ value, onChange }) {
   const [hovered, setHovered] = useState(0);
+  const shown = hovered || value;
   return (
-    <div className="stars" style={{ gap: 6 }}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          className="star"
-          style={{
-            fontSize: 24,
-            color: n <= (hovered || value) ? 'var(--accent)' : 'var(--text-dim)',
-            background: 'none', border: 'none', padding: 0,
-          }}
-          onMouseEnter={() => setHovered(n)}
-          onMouseLeave={() => setHovered(0)}
-          onClick={() => onChange(n)}
-        >
-          ★
-        </button>
-      ))}
+    <div className="row" style={{ gap: 12 }}>
+      <div className="stars" role="radiogroup" aria-label="Rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={value === n}
+            aria-label={`${n} star${n === 1 ? '' : 's'}`}
+            className={`star-btn${n <= shown ? ' filled' : ''}`}
+            onMouseEnter={() => setHovered(n)}
+            onMouseLeave={() => setHovered(0)}
+            onClick={() => onChange(n)}
+          >
+            <Star size={26} fill={n <= shown ? 'currentColor' : 'none'} strokeWidth={1.6} />
+          </button>
+        ))}
+      </div>
+      <span className="muted" style={{ fontSize: 14.5 }}>{LABELS[shown]}</span>
     </div>
   );
 }
@@ -43,77 +49,50 @@ export default function ReviewModal({ booking, onClose, onSubmitted }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!rating) return toast.error('Please select a rating.');
     setLoading(true);
     try {
-      await reviewsApi.create({
-        bookingId: booking.id,
-        rating,
-        comment,
-      });
-      toast.success('Review submitted! Thank you.');
+      await reviewsApi.create({ bookingId: booking.id, rating, comment });
+      toast.success('Thanks, your review was posted.');
       onSubmitted?.();
       onClose();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to submit review.');
+      toast.error(err.response?.data?.message || 'The review could not be posted.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2 className="modal-title">Rate Your Service</h2>
-          <button className="btn btn-secondary btn-sm" onClick={onClose}>✕</button>
-        </div>
-
-        {checking ? (
-          <div className="page-loader">Checking review status…</div>
-        ) : existingReview ? (
-          <div>
-            <div className="alert alert-success">✅ You've already reviewed this booking.</div>
-            <div style={{ display: 'flex', gap: 6 }}>
-              {[1,2,3,4,5].map((n) => (
-                <span key={n} style={{ fontSize: 22, color: n <= existingReview.rating ? 'var(--accent)' : 'var(--text-dim)' }}>★</span>
-              ))}
-            </div>
-            {existingReview.comment && (
-              <p style={{ marginTop: 10, fontSize: 14, color: 'var(--text-muted)' }}>{existingReview.comment}</p>
-            )}
-            <div className="modal-footer">
-              <button className="btn btn-secondary" onClick={onClose}>Close</button>
-            </div>
+    <Modal title="Rate your service" subtitle={`${booking.packageName} with ${booking.employeeName || 'our team'}`} onClose={onClose}>
+      {checking ? <PageLoader text="Checking…" /> : existingReview ? (
+        <>
+          <div className="alert alert-success">You've already reviewed this booking.</div>
+          <div className="stars">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Star key={n} size={20} className={`star-btn${n <= existingReview.rating ? ' filled' : ''}`}
+                fill={n <= existingReview.rating ? 'currentColor' : 'none'} />
+            ))}
           </div>
-        ) : (
-          <form onSubmit={handleSubmit}>
-            <div style={{ marginBottom: 6, fontSize: 13, color: 'var(--text-muted)' }}>
-              <strong>{booking.packageName}</strong> with {booking.employeeName || 'your technician'}
-            </div>
-            <div className="form-group">
-              <label className="form-label">Your Rating</label>
-              <StarPicker value={rating} onChange={setRating} />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Comment (optional)</label>
-              <textarea
-                className="form-control"
-                placeholder="Share your experience…"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                rows={4}
-              />
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn btn-primary" disabled={loading || !rating}>
-                {loading ? 'Submitting…' : 'Submit Review'}
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          {existingReview.comment && <p className="muted" style={{ marginTop: 10 }}>{existingReview.comment}</p>}
+          <div className="modal-footer"><button className="btn btn-secondary" onClick={onClose}>Close</button></div>
+        </>
+      ) : (
+        <form onSubmit={handleSubmit}>
+          <div className="form-group">
+            <span className="form-label">Your rating</span>
+            <StarPicker value={rating} onChange={setRating} />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="review-comment">Comment (optional)</label>
+            <textarea id="review-comment" className="form-control" maxLength={1000} rows={4}
+              placeholder="What went well, or what could be better?" value={comment} onChange={(e) => setComment(e.target.value)} />
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+            <button type="submit" className="btn btn-primary" disabled={loading || !rating}>{loading ? 'Posting…' : 'Post review'}</button>
+          </div>
+        </form>
+      )}
+    </Modal>
   );
 }
