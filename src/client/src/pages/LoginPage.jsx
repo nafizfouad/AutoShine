@@ -3,7 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/services';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
-import { LogIn, Mail, Lock, AlertCircle } from 'lucide-react';
+import { Mail, Lock, AlertCircle } from 'lucide-react';
+import AuthLayout from '../components/AuthLayout';
+import { Spinner } from '../components/UI';
 
 export default function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
@@ -22,115 +24,54 @@ export default function LoginPage() {
       const res = await authApi.login(form);
       const { token, ...userData } = res.data.data;
       login(userData, token);
-      toast.success(`Welcome back, ${userData.fullName}!`);
+      toast.success(`Welcome back, ${userData.firstName ?? userData.fullName}.`);
       navigate('/dashboard');
     } catch (err) {
-      const msg = err.response?.data?.message;
-      setError(msg || 'Invalid email or password. Please try again.');
+      setError(err.response?.data?.message || 'Sign-in failed. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        {/* Logo */}
-        <div className="auth-logo">
-          <div className="logo-icon">🚗</div>
-          <div className="logo-text">Auto<em>Shine</em></div>
+    <AuthLayout>
+      <h2 className="auth-title">Sign in</h2>
+      <p className="auth-subtitle">Use the email and password for your AutoShine account.</p>
+
+      {error && (
+        <div className="alert alert-danger" role="alert">
+          <AlertCircle size={16} /> {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label className="form-label" htmlFor="email">Email</label>
+          <div className="input-icon">
+            <Mail size={16} />
+            <input id="email" className="form-control" type="email" placeholder="you@example.com"
+              value={form.email} onChange={set('email')} required autoComplete="email" autoFocus />
+          </div>
         </div>
 
-        <h1 className="auth-title">Sign in to your account</h1>
-        <p className="auth-subtitle">Enter your credentials to access the dashboard</p>
-
-        {error && (
-          <div className="alert alert-danger">
-            <AlertCircle size={15} />
-            {error}
+        <div className="form-group">
+          <label className="form-label" htmlFor="password">Password</label>
+          <div className="input-icon">
+            <Lock size={16} />
+            <input id="password" className="form-control" type="password"
+              value={form.password} onChange={set('password')} required autoComplete="current-password" />
           </div>
-        )}
-
-        <form onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label className="form-label" htmlFor="email">
-              Email Address
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Mail
-                size={15}
-                style={{
-                  position: 'absolute', left: 12, top: '50%',
-                  transform: 'translateY(-50%)', color: 'var(--text-dim)',
-                  pointerEvents: 'none',
-                }}
-              />
-              <input
-                id="email"
-                className="form-control"
-                type="email"
-                placeholder="you@autoshine.com"
-                value={form.email}
-                onChange={set('email')}
-                style={{ paddingLeft: 36 }}
-                required
-                autoComplete="email"
-                autoFocus
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="password">
-              Password
-            </label>
-            <div style={{ position: 'relative' }}>
-              <Lock
-                size={15}
-                style={{
-                  position: 'absolute', left: 12, top: '50%',
-                  transform: 'translateY(-50%)', color: 'var(--text-dim)',
-                  pointerEvents: 'none',
-                }}
-              />
-              <input
-                id="password"
-                className="form-control"
-                type="password"
-                placeholder="••••••••"
-                value={form.password}
-                onChange={set('password')}
-                style={{ paddingLeft: 36 }}
-                required
-                autoComplete="current-password"
-              />
-            </div>
-          </div>
-
-          <button
-            id="login-submit"
-            className="btn btn-primary btn-lg"
-            style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
-            type="submit"
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <span className="spinner" style={{ width: 16, height: 16 }} /> Signing in…
-              </>
-            ) : (
-              <>
-                <LogIn size={16} /> Sign In
-              </>
-            )}
-          </button>
-        </form>
-
-        <div className="auth-footer" style={{ marginTop: 24 }}>
-          Don't have an account?{' '}
-          <Link to="/register">Create one</Link>
         </div>
+
+        <button id="login-submit" className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }}
+          type="submit" disabled={loading}>
+          {loading ? <><Spinner /> Signing in…</> : 'Sign in'}
+        </button>
+      </form>
+
+      <div className="auth-footer">
+        New customer? <Link to="/register">Create an account</Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 }

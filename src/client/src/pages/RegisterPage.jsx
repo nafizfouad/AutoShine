@@ -3,6 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/services';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
+import { AlertCircle } from 'lucide-react';
+import AuthLayout from '../components/AuthLayout';
+import { Spinner } from '../components/UI';
 
 export default function RegisterPage() {
   const [form, setForm] = useState({ firstName: '', lastName: '', email: '', password: '', phone: '' });
@@ -21,60 +24,54 @@ export default function RegisterPage() {
       const res = await authApi.register(form);
       const { token, ...userData } = res.data.data;
       login(userData, token);
-      toast.success('Account created! Welcome to AutoShine.');
+      toast.success('Account created.');
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed.');
+      setError(err.response?.data?.message || 'Registration failed. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="auth-page">
-      <div className="auth-card">
-        <div className="auth-logo">
-          <div className="logo-icon">🚗</div>
-          <div className="logo-text">Auto<em>Shine</em></div>
+    <AuthLayout>
+      <h2 className="auth-title">Create an account</h2>
+      <p className="auth-subtitle">Book services and keep track of your appointments.</p>
+
+      {error && <div className="alert alert-danger" role="alert"><AlertCircle size={16} /> {error}</div>}
+
+      <form onSubmit={handleSubmit}>
+        <div className="form-row">
+          <div className="form-group">
+            <label className="form-label" htmlFor="firstName">First name</label>
+            <input id="firstName" className="form-control" value={form.firstName} onChange={set('firstName')} required autoComplete="given-name" />
+          </div>
+          <div className="form-group">
+            <label className="form-label" htmlFor="lastName">Last name</label>
+            <input id="lastName" className="form-control" value={form.lastName} onChange={set('lastName')} required autoComplete="family-name" />
+          </div>
         </div>
-        <h1 className="auth-title">Create account</h1>
-        <p className="auth-subtitle">Join AutoShine as a customer</p>
-
-        {error && <div className="alert alert-danger">⚠️ {error}</div>}
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">First Name</label>
-              <input className="form-control" placeholder="John" value={form.firstName} onChange={set('firstName')} required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Last Name</label>
-              <input className="form-control" placeholder="Doe" value={form.lastName} onChange={set('lastName')} required />
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Email Address</label>
-            <input className="form-control" type="email" placeholder="you@example.com" value={form.email} onChange={set('email')} required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Phone</label>
-            <input className="form-control" type="tel" placeholder="555-0123" value={form.phone} onChange={set('phone')} required />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Password</label>
-            <input className="form-control" type="password" placeholder="Min 8 characters" value={form.password} onChange={set('password')} required minLength={8} />
-          </div>
-          <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
-            type="submit" disabled={loading}>
-            {loading ? 'Creating account…' : 'Create Account'}
-          </button>
-        </form>
-
-        <div className="auth-footer">
-          Already have an account? <Link to="/login">Sign in</Link>
+        <div className="form-group">
+          <label className="form-label" htmlFor="email">Email</label>
+          <input id="email" className="form-control" type="email" placeholder="you@example.com" value={form.email} onChange={set('email')} required autoComplete="email" />
         </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="phone">Phone</label>
+          <input id="phone" className="form-control" type="tel" value={form.phone} onChange={set('phone')} required autoComplete="tel" />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="password">Password</label>
+          <input id="password" className="form-control" type="password" value={form.password} onChange={set('password')} required minLength={8} autoComplete="new-password" />
+          <p className="form-hint">At least 8 characters.</p>
+        </div>
+        <button className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }} type="submit" disabled={loading}>
+          {loading ? <><Spinner /> Creating account…</> : 'Create account'}
+        </button>
+      </form>
+
+      <div className="auth-footer">
+        Already have an account? <Link to="/login">Sign in</Link>
       </div>
-    </div>
+    </AuthLayout>
   );
 }
