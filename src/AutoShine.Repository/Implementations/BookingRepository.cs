@@ -16,6 +16,7 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
             .Include(b => b.Employee)
             .Include(b => b.Customer)
             .Include(b => b.Review)
+            .Include(b => b.Items).ThenInclude(i => i.InventoryItem)
             .Where(b => b.CustomerId == customerId)
             .OrderByDescending(b => b.StartTime)
             .ToListAsync();
@@ -25,6 +26,7 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
         => await _dbSet
             .Include(b => b.Package)
             .Include(b => b.Customer)
+            .Include(b => b.Items).ThenInclude(i => i.InventoryItem)
             .Where(b => b.EmployeeId == employeeId)
             .OrderByDescending(b => b.StartTime)
             .ToListAsync();
@@ -34,6 +36,7 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
             .Include(b => b.Customer)
             .Include(b => b.Employee)
             .Include(b => b.Package)
+            .Include(b => b.Items).ThenInclude(i => i.InventoryItem)
             .Where(b => b.StartTime < end && b.EndTime > start)
             .OrderBy(b => b.StartTime)
             .ToListAsync();
@@ -54,6 +57,7 @@ public class BookingRepository : GenericRepository<Booking>, IBookingRepository
             .Include(b => b.Package)
                 .ThenInclude(p => p.PackageItems)
                     .ThenInclude(pi => pi.InventoryItem)
+            .Include(b => b.Items).ThenInclude(i => i.InventoryItem)
             .Include(b => b.Review)
             .FirstOrDefaultAsync(b => b.Id == bookingId);
 
