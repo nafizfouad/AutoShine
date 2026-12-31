@@ -1,5 +1,6 @@
 using AutoShine.Data;
 using AutoShine.Models.Entities;
+using AutoShine.Models.Enums;
 using AutoShine.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,18 +44,26 @@ public class ScheduleRepository : IScheduleRepository
         => await _context.EmployeeLeaves
             .Where(l => l.EmployeeId == employeeId)
             .Include(l => l.Employee)
-            .OrderBy(l => l.Date)
+            .OrderBy(l => l.StartDate)
             .ToListAsync();
 
     public async Task<bool> IsOnLeaveAsync(int employeeId, DateTime date)
         => await _context.EmployeeLeaves
-            .AnyAsync(l => l.EmployeeId == employeeId && l.Date.Date == date.Date);
+            .AnyAsync(l => l.EmployeeId == employeeId && l.Status == LeaveStatus.Approved
+                        && l.StartDate <= date && l.EndDate >= date);
 
     public async Task<HashSet<int>> GetEmployeeIdsOnLeaveAsync(DateTime date)
         => (await _context.EmployeeLeaves
-            .Where(l => l.Date.Date == date.Date)
+            .Where(l => l.Status == LeaveStatus.Approved && l.StartDate <= date && l.EndDate >= date)
             .Select(l => l.EmployeeId)
             .ToListAsync()).ToHashSet();
+
+    public async Task<bool> HasOverlappingLeaveAsync(int employeeId, DateTime start, DateTime end, int? excludeLeaveId = null)
+        => await _context.EmployeeLeaves
+            .AnyAsync(l => l.EmployeeId == employeeId
+                        && l.Status != LeaveStatus.Rejected
+                        && (excludeLeaveId == null || l.Id != excludeLeaveId)
+                        && l.StartDate <= end && l.EndDate >= start);
 
     public async Task AddLeaveAsync(EmployeeLeave leave)
         => await _context.EmployeeLeaves.AddAsync(leave);
@@ -67,9 +76,13 @@ public class ScheduleRepository : IScheduleRepository
             .Include(l => l.Employee)
             .FirstOrDefaultAsync(l => l.Id == id);
 
-    public async Task<IEnumerable<EmployeeLeave>> GetAllLeavesAsync()
+    public async Task<IEnumerable<EmployeeLeave>> GetAllLeavesAsync(LeaveStatus? status = null)
         => await _context.EmployeeLeaves
+            .Where(l => status == null || l.Status == status)
             .Include(l => l.Employee)
-            .OrderBy(l => l.Date)
+            .OrderBy(l => l.StartDate)
             .ToListAsync();
+
+    public async Task<int> CountLeavesAsync(LeaveStatus status)
+        => await _context.EmployeeLeaves.CountAsync(l => l.Status == status);
 }
