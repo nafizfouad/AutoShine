@@ -1,11 +1,19 @@
 import { useEffect, useState } from 'react';
 import AppLayout from '../components/AppLayout';
-import { PageLoader, EmptyState, ConfirmModal } from '../components/UI';
+import { PageLoader, EmptyState, ConfirmModal, Modal } from '../components/UI';
+import Combobox from '../components/Combobox';
 import { packagesApi, inventoryApi } from '../api/services';
-import { Plus, Pencil, Trash2, Clock, RotateCcw } from 'lucide-react';
+import { Plus, Pencil, Clock, Package as PackageIcon, X, EyeOff, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const EMPTY_FORM = { name: '', description: '', price: '', estimatedDurationMinutes: '', isActive: true, items: [] };
+
+const toPayload = (form) => ({
+  ...form,
+  price: Number(form.price),
+  estimatedDurationMinutes: Number(form.estimatedDurationMinutes),
+  items: form.items.filter((i) => i.inventoryItemId).map((i) => ({ inventoryItemId: Number(i.inventoryItemId), quantityRequired: Number(i.quantityRequired) })),
+});
 
 export default function PackagesPage() {
   const [packages, setPackages] = useState([]);
@@ -15,26 +23,34 @@ export default function PackagesPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [editId, setEditId] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
+  const [deactivateTarget, setDeactivateTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try {
-      const [pkgRes, invRes] = await Promise.all([packagesApi.getAll(false), inventoryApi.getAll({ page: 1, pageSize: 100 })]);
+      const [pkgRes, invRes] = await Promise.all([packagesApi.getAll(false), inventoryApi.getAll({ page: 1, pageSize: 1000 })]);
       setPackages(pkgRes.data.data || []);
       setInventory(invRes.data.data.items || []);
-    } catch { toast.error('Failed to load packages.'); }
+    } catch { toast.error('Packages could not be loaded.'); }
     finally { setLoading(false); }
   };
 
   useEffect(() => { load(); }, []);
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  const addItem = () => setForm((f) => ({ ...f, items: [...f.items, { inventoryItemId: inventory[0]?.id || 0, quantityRequired: 1 }] }));
+  const addItem = () => setForm((f) => ({ ...f, items: [...f.items, { inventoryItemId: '', quantityRequired: 1 }] }));
   const removeItem = (i) => setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }));
-  const setItem = (i, k, v) => setForm((f) => ({ ...f, items: f.items.map((it, idx) => idx === i ? { ...it, [k]: Number(v) } : it) }));
+  const setItem = (i, k, v) => setForm((f) => ({ ...f, items: f.items.map((it, idx) => (idx === i ? { ...it, [k]: v } : it)) }));
+
+  // Each row offers the items not already used in another row.
+  const optionsFor = (rowIndex) => {
+    const taken = new Set(form.items.filter((_, i) => i !== rowIndex).map((i) => String(i.inventoryItemId)));
+    return inventory
+      .filter((inv) => !taken.has(String(inv.id)))
+      .map((inv) => ({ value: inv.id, label: inv.itemName, hint: `${inv.currentStock} ${inv.unit}` }));
+  };
+  const unitOf = (id) => inventory.find((inv) => String(inv.id) === String(id))?.unit;
 
   const openCreate = () => { setForm(EMPTY_FORM); setEditId(null); setModal('form'); };
   const openEdit = (pkg) => {
@@ -49,142 +65,147 @@ export default function PackagesPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (form.items.some((i) => !i.inventoryItemId)) return toast.error('Choose an item for every supply row, or remove the empty row.');
     setSaving(true);
-    const payload = { ...form, price: Number(form.price), estimatedDurationMinutes: Number(form.estimatedDurationMinutes) };
     try {
-      if (editId) await packagesApi.update(editId, payload);
-      else await packagesApi.create(payload);
-      toast.success(editId ? 'Package updated.' : 'Package created.');
+      if (editId) await packagesApi.update(editId, toPayload(form));
+      else await packagesApi.create(toPayload(form));
+      toast.success(editId ? 'Package saved.' : 'Package created.');
       setModal(null);
       load();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Save failed.');
+      toast.error(err.response?.data?.message || 'The package could not be saved.');
     } finally { setSaving(false); }
   };
 
   const handleActivate = async (pkg) => {
     try {
-      await packagesApi.update(pkg.id, {
-        name: pkg.name, description: pkg.description, price: pkg.price,
-        estimatedDurationMinutes: pkg.estimatedDurationMinutes, isActive: true,
-        items: pkg.items.map((i) => ({ inventoryItemId: i.inventoryItemId, quantityRequired: i.quantityRequired })),
-      });
-      toast.success('Package activated.');
+      await packagesApi.update(pkg.id, toPayload({ ...pkg, isActive: true, items: pkg.items }));
+      toast.success(`${pkg.name} is visible to customers again.`);
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Activation failed.'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'The package could not be activated.'); }
   };
 
-  const handleDelete = async () => {
-    setDeleting(true);
+  const handleDeactivate = async () => {
+    setBusy(true);
     try {
-      await packagesApi.delete(deleteTarget);
-      toast.success('Package deactivated.');
-      setDeleteTarget(null);
+      await packagesApi.delete(deactivateTarget.id);
+      toast.success(`${deactivateTarget.name} is hidden from customers.`);
+      setDeactivateTarget(null);
       load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Deactivation failed.'); }
-    finally { setDeleting(false); }
+    } catch (err) { toast.error(err.response?.data?.message || 'The package could not be deactivated.'); }
+    finally { setBusy(false); }
   };
 
   return (
-    <AppLayout title="Service Packages">
-      <div className="page-header">
-        <div className="page-header-info">
-          <h1 className="page-title">Manage Packages</h1>
-          <p className="page-subtitle">Create, edit, and deactivate service packages</p>
-        </div>
-        <button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> New Package</button>
-      </div>
-
+    <AppLayout title="Packages" actions={<button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> New package</button>}>
       {loading ? <PageLoader /> : packages.length === 0
-        ? <EmptyState icon="📦" title="No packages yet" action={<button className="btn btn-primary" onClick={openCreate}>Create Package</button>} />
+        ? <div className="card"><EmptyState icon={PackageIcon} title="No packages yet" message="Create the services customers can book."
+            action={<button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> New package</button>} /></div>
         : (
           <div className="package-grid">
             {packages.map((pkg) => (
-              <div className="package-card" key={pkg.id}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <article className={`package-card${pkg.isActive ? '' : ' is-inactive'}`} key={pkg.id}>
+                <div className="package-head">
                   <div className="package-name">{pkg.name}</div>
-                  {!pkg.isActive && <span className="badge badge-danger">Inactive</span>}
+                  {!pkg.isActive
+                    ? <span className="badge badge-muted">Hidden</span>
+                    : !pkg.isInStock && <span className="badge badge-danger">Out of stock</span>}
                 </div>
-                <div className="package-desc">{pkg.description}</div>
-                <div className="package-price">${pkg.price.toFixed(2)}</div>
+                {pkg.description && <div className="package-desc">{pkg.description}</div>}
                 <div className="package-meta">
-                  <span><Clock size={13} /> {pkg.estimatedDurationMinutes} min</span>
-                  <span>🧪 {pkg.items?.length ?? 0} ingredients</span>
+                  <span className="package-price">${pkg.price.toFixed(2)}</span>
+                  <span><Clock size={14} /> {pkg.estimatedDurationMinutes} min</span>
                 </div>
                 {pkg.items?.length > 0 && (
-                  <div style={{ marginTop: 12, padding: '10px', background: 'var(--bg)', borderRadius: 'var(--radius-sm)' }}>
-                    {pkg.items.map((item, i) => (
-                      <div key={i} style={{ fontSize: 12, color: 'var(--text-muted)', padding: '2px 0' }}>
-                        • {item.itemName} × {item.quantityRequired}
-                      </div>
+                  <div className="package-items">
+                    {pkg.items.map((item) => (
+                      <div key={item.inventoryItemId}><span>{item.itemName}</span><span>{item.quantityRequired} {item.unit}</span></div>
                     ))}
                   </div>
                 )}
-                <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-                  <button className="btn btn-sm btn-secondary" onClick={() => openEdit(pkg)}><Pencil size={13} /> Edit</button>
-                  {pkg.isActive ? (
-                    <button className="btn btn-sm btn-danger" onClick={() => setDeleteTarget(pkg.id)} title="Deactivate"><Trash2 size={13} /></button>
-                  ) : (
-                    <button className="btn btn-sm btn-success" onClick={() => handleActivate(pkg)} title="Activate"><RotateCcw size={13} /> Activate</button>
-                  )}
+                <div className="package-actions">
+                  <button className="btn btn-sm btn-secondary" onClick={() => openEdit(pkg)}><Pencil size={14} /> Edit</button>
+                  {pkg.isActive
+                    ? <button className="btn btn-sm btn-ghost" onClick={() => setDeactivateTarget(pkg)}><EyeOff size={14} /> Hide</button>
+                    : <button className="btn btn-sm btn-ghost" onClick={() => handleActivate(pkg)}><Eye size={14} /> Show to customers</button>}
                 </div>
-              </div>
+              </article>
             ))}
           </div>
         )}
 
       {modal === 'form' && (
-        <div className="modal-overlay" onClick={() => setModal(null)}>
-          <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2 className="modal-title">{editId ? 'Edit Package' : 'New Package'}</h2>
-              <button className="btn btn-secondary btn-sm" onClick={() => setModal(null)}>✕</button>
+        <Modal title={editId ? 'Edit package' : 'New package'} onClose={() => setModal(null)} size="wide">
+          <form onSubmit={handleSave}>
+            <div className="form-group">
+              <label className="form-label" htmlFor="pkg-name">Name</label>
+              <input id="pkg-name" className="form-control" value={form.name} onChange={set('name')} required />
             </div>
-            <form onSubmit={handleSave}>
-              <div className="form-group"><label className="form-label">Package Name</label><input className="form-control" value={form.name} onChange={set('name')} required /></div>
-              <div className="form-group"><label className="form-label">Description</label><textarea className="form-control" value={form.description} onChange={set('description')} /></div>
-              <div className="form-row">
-                <div className="form-group"><label className="form-label">Price ($)</label><input className="form-control" type="number" step="0.01" min="0" value={form.price} onChange={set('price')} required /></div>
-                <div className="form-group"><label className="form-label">Duration (min)</label><input className="form-control" type="number" min="1" max="1440" value={form.estimatedDurationMinutes} onChange={set('estimatedDurationMinutes')} required /></div>
-              </div>
-
+            <div className="form-group">
+              <label className="form-label" htmlFor="pkg-desc">Description</label>
+              <textarea id="pkg-desc" className="form-control" value={form.description} onChange={set('description')} />
+            </div>
+            <div className="form-row">
               <div className="form-group">
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={form.isActive}
-                    onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
-                  Active (visible to customers)
-                </label>
+                <label className="form-label" htmlFor="pkg-price">Price ($)</label>
+                <input id="pkg-price" className="form-control" type="number" step="0.01" min="0" value={form.price} onChange={set('price')} required />
               </div>
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <label className="form-label" style={{ marginBottom: 0 }}>Recipe Items</label>
-                  <button type="button" className="btn btn-sm btn-secondary" onClick={addItem}><Plus size={13} /> Add Item</button>
-                </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="pkg-duration">Duration (minutes)</label>
+                <input id="pkg-duration" className="form-control" type="number" min="1" max="1440" value={form.estimatedDurationMinutes} onChange={set('estimatedDurationMinutes')} required />
+              </div>
+            </div>
+
+            <div className="form-group">
+              <div className="row" style={{ marginBottom: 8 }}>
+                <span className="form-label" style={{ marginBottom: 0 }}>Supplies used per job</span>
+                <span className="spacer" />
+                <button type="button" className="btn btn-sm btn-secondary" onClick={addItem} disabled={form.items.length >= inventory.length}>
+                  <Plus size={14} /> Add supply
+                </button>
+              </div>
+              {form.items.length === 0 && <p className="form-hint" style={{ marginTop: 0 }}>No supplies. Stock won't change when this service is completed.</p>}
+              <div className="stack" style={{ gap: 8 }}>
                 {form.items.map((item, i) => (
-                  <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center' }}>
-                    <select className="form-control" value={item.inventoryItemId}
-                      onChange={(e) => setItem(i, 'inventoryItemId', e.target.value)}>
-                      {inventory.map((inv) => <option key={inv.id} value={inv.id}>{inv.itemName}</option>)}
-                    </select>
-                    <input className="form-control" style={{ width: 80 }} type="number" min="1" value={item.quantityRequired}
-                      onChange={(e) => setItem(i, 'quantityRequired', e.target.value)} />
-                    <button type="button" className="btn btn-sm btn-danger" onClick={() => removeItem(i)}><Trash2 size={13} /></button>
+                  <div key={i} className="row" style={{ alignItems: 'center' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <Combobox
+                        options={optionsFor(i)}
+                        value={item.inventoryItemId}
+                        onChange={(v) => setItem(i, 'inventoryItemId', v)}
+                        placeholder="Search inventory…"
+                        emptyText="No matching items"
+                        autoFocus={!item.inventoryItemId}
+                      />
+                    </div>
+                    <input className="form-control" style={{ width: 84 }} type="number" min="1" aria-label="Quantity"
+                      value={item.quantityRequired} onChange={(e) => setItem(i, 'quantityRequired', e.target.value)} />
+                    <span className="dim" style={{ width: 72, fontSize: 14 }}>{unitOf(item.inventoryItemId) ?? ''}</span>
+                    <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={() => removeItem(i)} aria-label="Remove supply"><X size={15} /></button>
                   </div>
                 ))}
               </div>
+            </div>
 
-              <div className="modal-footer">
-                <button type="button" className="btn btn-secondary" onClick={() => setModal(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save Package'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <label className="check">
+              <input type="checkbox" checked={form.isActive} onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))} />
+              Visible to customers
+            </label>
+
+            <div className="modal-footer">
+              <button type="button" className="btn btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+              <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : editId ? 'Save package' : 'Create package'}</button>
+            </div>
+          </form>
+        </Modal>
       )}
 
-      {deleteTarget && (
-        <ConfirmModal title="Deactivate Package" message="This will hide the package from new bookings."
-          onConfirm={handleDelete} onCancel={() => setDeleteTarget(null)} loading={deleting} />
+      {deactivateTarget && (
+        <ConfirmModal title={`Hide ${deactivateTarget.name}?`}
+          message="Customers won't see or book it. Existing bookings stay as they are, and you can show it again at any time."
+          confirmLabel="Hide package" busyLabel="Hiding…"
+          onConfirm={handleDeactivate} onCancel={() => setDeactivateTarget(null)} loading={busy} />
       )}
     </AppLayout>
   );
